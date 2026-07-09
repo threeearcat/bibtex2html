@@ -121,7 +121,7 @@ def cleanup_title(s):
     cleanup_title(str) -> str
     """
 
-    s = re.sub(r"[^a-zA-Z\s\n\.0-9\(\):\-,]", " ", s)
+    s = re.sub(r"[^a-zA-Z\s\n\.0-9\(\):\-,']", " ", s)
     s = re.sub(r"\s+", " ", s)
     s = re.sub(r"\s+:", ":", s)
     s = re.sub(r"\s+,", ",", s)
@@ -180,7 +180,10 @@ def extract_bibitem(datalist):
         keylist = [t.strip(" ,\t\n") for t in keylist]
         listlist.append(keylist)
 
-    listlist.reverse()
+    # Keep the bib datasource order so that entries sharing the same
+    # (year, month, day) fall back to file order as the final tiebreak,
+    # matching biber's ymdt template used by the CV. New entries added at
+    # the top of the .bib therefore appear on top within a date tie.
 
     # Create a list of dicts containing key : value of each bibitem
     dictlist = []
@@ -299,8 +302,10 @@ def bold_me(dictlist):
 
 
 def monthToNum(d):
+    # Absent month sorts to the top of its year (descending), matching the
+    # CV's ymdt template which substitutes `\literal{99}` for a missing month.
     if 'month' not in d:
-        return 0
+        return 99
     m = d['month'].strip().lower()
     try:
         return int(m)
@@ -320,7 +325,23 @@ def monthToNum(d):
             'nov': 11,
             'dec': 12,
         }
-        return months.get(m, 0)
+        return months.get(m, 99)
+
+
+def dayToNum(d):
+    # Day from an explicit `day` field or a `date` field (YYYY-MM-DD).
+    # Absent day sorts to the top of its month (descending), matching the
+    # CV's ymdt template which substitutes `\literal{99}` for a missing day.
+    if 'day' in d and d['day'].strip():
+        try:
+            return int(d['day'].strip())
+        except:
+            pass
+    if 'date' in d:
+        m = re.search(r"\d{4}-\d{2}-(\d{2})", d['date'])
+        if m:
+            return int(m.group(1))
+    return 99
 
 def get_result(dictlist, cls, format_entry):
     # Get a list of the article years and the min and max values
@@ -350,7 +371,7 @@ def get_result(dictlist, cls, format_entry):
                 if "year" in d and int(d["year"]) == y:
                     printing.append(d)
 
-            printing.sort(key=lambda d: monthToNum(d), reverse=True)
+            printing.sort(key=lambda d: (monthToNum(d), dayToNum(d)), reverse=True)
             for d in printing:
                 result += format_entry(d)
     return result
