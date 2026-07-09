@@ -121,9 +121,10 @@ def cleanup_title(s):
     cleanup_title(str) -> str
     """
 
-    s = re.sub(r"[^a-zA-Z\s\n\.0-9\(\):\-]", " ", s)
+    s = re.sub(r"[^a-zA-Z\s\n\.0-9\(\):\-,]", " ", s)
     s = re.sub(r"\s+", " ", s)
     s = re.sub(r"\s+:", ":", s)
+    s = re.sub(r"\s+,", ",", s)
 
     # TODO: clean up titles
     return s
