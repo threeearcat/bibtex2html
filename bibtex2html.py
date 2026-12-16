@@ -180,11 +180,6 @@ def extract_bibitem(datalist):
         keylist = [t.strip(" ,\t\n") for t in keylist]
         listlist.append(keylist)
 
-    # Keep the bib datasource order so that entries sharing the same
-    # (year, month, day) fall back to file order as the final tiebreak,
-    # matching biber's ymdt template used by the CV. New entries added at
-    # the top of the .bib therefore appear on top within a date tie.
-
     # Create a list of dicts containing key : value of each bibitem
     dictlist = []
     for l in listlist:
@@ -302,8 +297,7 @@ def bold_me(dictlist):
 
 
 def monthToNum(d):
-    # Absent month sorts to the top of its year (descending), matching the
-    # CV's ymdt template which substitutes `\literal{99}` for a missing month.
+    # A missing month sorts first within its year.
     if 'month' not in d:
         return 99
     m = d['month'].strip().lower()
@@ -330,8 +324,7 @@ def monthToNum(d):
 
 def dayToNum(d):
     # Day from an explicit `day` field or a `date` field (YYYY-MM-DD).
-    # Absent day sorts to the top of its month (descending), matching the
-    # CV's ymdt template which substitutes `\literal{99}` for a missing day.
+    # A missing day sorts first within its month.
     if 'day' in d and d['day'].strip():
         try:
             return int(d['day'].strip())
@@ -344,37 +337,25 @@ def dayToNum(d):
     return 99
 
 def get_result(dictlist, cls, format_entry):
-    # Get a list of the article years and the min and max values
-    years = [int(d["year"]) for d in dictlist if "year" in d]
-    years.sort()
-    older = years[0]
-    newer = years[-1]
+    entries = [
+        d for d in dictlist
+        if "year" in d and (cls == "all" or d.get("class") == cls)
+    ]
+    if os.environ.get("KEEP_BIB_ORDER") != "1":
+        entries.sort(key=lambda d: (int(d["year"]), monthToNum(d), dayToNum(d)), reverse=True)
 
-    result = ""
-    print_header = True
-    for y in reversed(range(older, newer + 1)):
-        if y in years:
-            global print_year
-            if print_year:
-                result += "# {}\\\n".format(y)
-                print_header = True
-            if print_header and print_table:
-                result += "|<-->|<-->|\n"
-                result += "|-|----------------------------|\n"
-                print_header = False
-
-            printing = []
-            for d in dictlist:
-                if cls != "all" and ("class" not in d or d["class"] != cls):
-                    continue
-
-                if "year" in d and int(d["year"]) == y:
-                    printing.append(d)
-
-            printing.sort(key=lambda d: (monthToNum(d), dayToNum(d)), reverse=True)
-            for d in printing:
-                result += format_entry(d)
-    return result
+    result = []
+    previous_year = None
+    for entry in entries:
+        year = entry["year"]
+        new_year = print_year and year != previous_year
+        if new_year:
+            result.append("# {}\\\n".format(year))
+        if print_table and (previous_year is None or new_year):
+            result.append("|<-->|<-->|\n|-|----------------------------|\n")
+        result.append(format_entry(entry))
+        previous_year = year
+    return "".join(result)
 
 def print_result(dictlist, template, format_entry):
 
